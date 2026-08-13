@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email in [
+          'bhangehimanshu62@gmail.com'
+        ];
+    }
+
+    function validType(value) {
+      return value in ['injured_animal', 'illegal_logging', 'sighting', 'other'];
+    }
+
+    function validStatus(value) {
+      return value in ['pending', 'reviewed', 'resolved'];
+    }
+
+    function validLocation(value) {
+      return value is map
+        && value.lat is number && value.lat >= -90 && value.lat <= 90
+        && value.lng is number && value.lng >= -180 && value.lng <= 180;
+    }
+
+    match /reports/{reportId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly([
+          'type', 'description', 'imageUrl', 'imagePublicId', 'location',
+          'reporterName', 'status', 'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'type', 'imageUrl', 'imagePublicId', 'location', 'reporterName',
+          'status', 'createdAt'
+        ])
+        && validType(request.resource.data.type)
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 500
+        && request.resource.data.imageUrl is string
+        && request.resource.data.imagePublicId is string
+        && validLocation(request.resource.data.location)
+        && request.resource.data.reporterName is string
+        && request.resource.data.reporterName.size() <= 80
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if isAdmin();
+    }
+  }
+}
